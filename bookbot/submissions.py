@@ -8,7 +8,7 @@ import json
 import logging
 from typing import Callable
 
-from . import config, db, llm
+from . import config, db, free, llm
 from .ingest.lookup import FoundBook, google_books_lookup
 
 log = logging.getLogger(__name__)
@@ -43,8 +43,11 @@ def _get_book(conn, book_id: int):
     return row
 
 
-def _decide(system: str, user: str, schema: dict) -> tuple[dict, str]:
-    """Haiku first; escalate to Opus when Haiku is unsure. Returns (decision, model_used)."""
+def _decide(system: str, user: str, schema: dict, rules: Callable[[], dict]) -> tuple[dict, str]:
+    """Haiku first; escalate to Opus when Haiku is unsure. Returns (decision, model_used).
+    In free mode (no API key) the `rules` function decides instead."""
+    if not llm.available():
+        return rules(), "rules"
     try:
         first = llm.structured(config.CLASSIFIER_MODEL, system, user, schema, effort="low", max_tokens=4000)
         if first["decision"] != "unsure" and first["confidence"] >= config.CONFIDENCE_TO_AUTO_DECIDE:
@@ -130,7 +133,8 @@ def submit_book(conn, user_id: str, title: str, author: str = "", isbn: str | No
     info = {"title": found.title, "author": found.author, "isbn": found.isbn, "year": found.year,
             "categories": found.categories, "description": found.description[:1500]}
     decision, model = _decide(BOOK_SYSTEM, f"<submission>{json.dumps(info, ensure_ascii=False)}</submission>",
-                              BOOK_SCHEMA)
+                              BOOK_SCHEMA,
+                              lambda: free.book_decision(found.title, found.categories, found.description, found.year))
     status = {"approve": "approved", "reject": "rejected"}.get(decision["decision"], "pending")
     with conn:
         book_id = db.insert_book(
@@ -211,7 +215,7 @@ def add_review(conn, user_id: str, book_id: int, text: str) -> dict:
     check_rate_limit(conn, user_id, "review")
     user = (f"Book: {book['title']} by {book['author']}\n"
             f"<review>{text.replace('</review>', '&lt;/review&gt;')}</review>")
-    decision, model = _decide(REVIEW_SYSTEM, user, REVIEW_SCHEMA)
+    decision, model = _decide(REVIEW_SYSTEM, user, REVIEW_SCHEMA, lambda: free.review_decision(text))
     if "prompt_injection" in decision.get("flags", []):
         decision["decision"] = "reject"
     status = {"approve": "approved", "spoiler": "spoiler", "reject": "rejected"}.get(decision["decision"], "pending")
@@ -270,7 +274,8 @@ def nominate(conn, user_id: str, book_id: int, genre: str) -> dict:
             "subjects": json.loads(book["subjects"])[:10], "description": (book["description"] or "")[:800],
             "nominated_genre": genre}
     decision, model = _decide(NOMINATION_SYSTEM,
-                              f"<nomination>{json.dumps(info, ensure_ascii=False)}</nomination>", NOMINATION_SCHEMA)
+                              f"<nomination>{json.dumps(info, ensure_ascii=False)}</nomination>", NOMINATION_SCHEMA,
+                              lambda: free.nomination_decision(book, genre))
     status = {"approve": "approved", "reject": "rejected"}.get(decision["decision"], "pending")
     with conn:
         conn.execute("INSERT INTO nominations (user_id, book_id, genre, status, created_at) VALUES (?,?,?,?,?)",

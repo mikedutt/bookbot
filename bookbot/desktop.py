@@ -68,13 +68,24 @@ def apply_settings() -> dict:
     if settings.get("api_key") and not os.environ.get("ANTHROPIC_API_KEY"):
         os.environ["ANTHROPIC_API_KEY"] = settings["api_key"]
         llm.set_client(None)
+    if settings.get("mode") == "free" and not os.environ.get("ANTHROPIC_API_KEY"):
+        config.FREE_MODE = "1"
     return settings
+
+
+def choose_free_mode() -> None:
+    settings = load_settings()
+    settings["mode"] = "free"
+    save_settings(settings)
+    config.FREE_MODE = "1"
 
 
 def store_api_key(key: str) -> None:
     settings = load_settings()
     settings["api_key"] = key
+    settings["mode"] = "ai"
     save_settings(settings)
+    config.FREE_MODE = "auto"
     os.environ["ANTHROPIC_API_KEY"] = key
     llm.set_client(None)  # next call builds a client with the new key
 

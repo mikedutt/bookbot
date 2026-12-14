@@ -4,6 +4,22 @@ Bookbot ranks the most popular books, sorts them into genres, and keeps a top 10
 Its chat bot, **Shelf**, recommends the best next book for each reader. Readers can also add books,
 rate books, write reviews, and suggest a book for another genre.
 
+## Free mode (no API key, no cost)
+
+With no Anthropic credentials, the app switches to free mode automatically. Set `BOOKBOT_FREE=1`
+to force it, or `0` to force Claude. In the Windows app, choose **Use free mode** on the first-run
+screen. Everything still works, but the results are plainer:
+
+| Step | With Claude | In free mode (`bookbot/free.py`) |
+|---|---|---|
+| Genres | Haiku 5.5 reads title, subjects and description | Keyword rules on library subjects; books with no match get no genre |
+| List checks | Opus 5.5 catches wrong genres, box sets, study guides | Title rules catch box sets, study guides, journals |
+| Moderation | Haiku 5.5, then Opus 5.5 if unsure | Rules for links, AI-instruction attempts, personal data, spoiler words; unclear nominations wait for you |
+| Chat bot | Understands anything; explains picks in its own words | Understands genres and moods ("something scary") plus "finished *Title*, 4 stars" and "gave up on *Title*". Picks from the top 10, favoring authors and themes you rated highly and skipping what you've read |
+
+Adding a key later switches everything back to Claude. Books that free mode couldn't sort are
+then picked up by `classify`.
+
 ## Pipeline and which model does what
 
 | Step | What happens | Model | Code |

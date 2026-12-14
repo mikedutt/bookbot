@@ -172,6 +172,9 @@ def _save_session(conn, session_id: str, user_id: str, messages: list) -> None:
 
 def chat(conn, user_id: str, text: str, session_id: str | None = None, lookup=None) -> dict:
     """One user turn: run the tool loop until Claude answers. Returns {session_id, reply}."""
+    if not llm.available():
+        from . import free
+        return free.chat(conn, user_id, text, session_id)
     db.ensure_user(conn, user_id)
     conn.commit()
     session_id, messages = _load_session(conn, session_id, user_id)

@@ -23,6 +23,9 @@ BOT_EFFORT = _env("BOT_EFFORT", "low")                            # low keeps ch
 USE_FALLBACKS = _env("USE_FALLBACKS", 1) == 1
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
+# Free mode: rules instead of Claude (no API costs). "auto" = free when no Anthropic credentials are set.
+FREE_MODE = os.environ.get("BOOKBOT_FREE", "auto")  # auto | 1 | 0
+
 # ---- Storage ----
 DB_PATH = _env("BOOKBOT_DB", "bookbot.db")
 

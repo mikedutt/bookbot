@@ -63,7 +63,10 @@ def run(args, conn):
     elif args.cmd == "import-ratings":
         print(f"{openlibrary.import_external_ratings(conn, args.csv)} books updated")
     elif args.cmd == "classify":
-        if args.now:
+        if not llm.available():
+            from . import free
+            print(f"Free mode (no API key): {free.classify_all(conn, args.limit)} books sorted by keyword rules")
+        elif args.now:
             print(f"{classify.classify_now(conn, args.limit, args.recheck)} books classified")
         else:
             ids = classify.submit_batches(conn, args.limit, args.recheck)
@@ -77,7 +80,11 @@ def run(args, conn):
         report = review_lists.check_all(conn)
         print(json.dumps(report, indent=2))
     elif args.cmd == "nightly":
-        classify.classify_now(conn)  # user-added books approved by an admin, usually a handful
+        if llm.available():
+            classify.classify_now(conn)  # user-added books approved by an admin, usually a handful
+        else:
+            from . import free
+            free.classify_all(conn)
         rank.rank_all(conn)
         if args.check_lists:
             review_lists.check_all(conn)

@@ -197,6 +197,8 @@ def setup_status(conn=Depends(get_conn)):
     from . import desktop
     return {
         "has_api_key": desktop.has_credentials(),
+        "mode": "ai" if llm.available() else "free",
+        "configured": desktop.has_credentials() or desktop.load_settings().get("mode") == "free",
         "books": conn.execute("SELECT COUNT(*) FROM books WHERE status='approved'").fetchone()[0],
         "genres_with_lists": conn.execute("SELECT COUNT(DISTINCT genre) FROM top_books").fetchone()[0],
         "data_dir": str(desktop.data_dir()),
@@ -213,13 +215,21 @@ def setup_key(body: KeyIn):
     return {"ok": True}
 
 
+@app.post("/api/setup/free", dependencies=[Depends(require_desktop)])
+def setup_free():
+    from . import desktop
+    desktop.choose_free_mode()
+    return {"ok": True}
+
+
 @app.post("/api/setup/sample", dependencies=[Depends(require_desktop)])
 def setup_sample(conn=Depends(get_conn)):
-    """Load 13 sample books (invented rating numbers), sort them into genres with Haiku, and rank."""
-    from . import classify, desktop, sample
+    """Load 13 sample books (invented rating numbers), sort them into genres, and rank.
+    Genres come from Claude Haiku with an API key, or from keyword rules in free mode."""
+    from . import classify, desktop, free, sample
     from .ingest import openlibrary
     paths = sample.main(str(desktop.data_dir() / "sample_dumps"))
     openlibrary.build_catalog(conn, paths["works"], paths["authors"], paths["ratings"], paths["reading-log"], size=13)
-    n = _guard(classify.classify_now, conn)
+    n = _guard(classify.classify_now, conn) if llm.available() else free.classify_all(conn)
     rank.rank_all(conn)
     return {"books_classified": n}

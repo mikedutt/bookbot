@@ -33,7 +33,8 @@
 </style>
 </head>
 <body>
-<header><h1>Shelf</h1><span>Tell me what you feel like reading next.</span></header>
+<header><h1>Shelf</h1><span>Tell me what you feel like reading next.</span>
+  <span id="modenote" class="note" style="margin-left:auto;display:none">Free mode · <a href="#" id="addkey">add an API key</a> for smarter picks</span></header>
 <section id="setup">
   <div id="keystep">
     <h2>Welcome! One-time setup</h2>
@@ -42,6 +43,9 @@
     <form id="keyform"><input id="key" type="password" placeholder="sk-ant-..." autocomplete="off"><button>Save key</button></form>
     <p class="note">The key is saved on this computer in <code id="datadir1"></code>settings.json.
       Anyone who can open that folder can use the key, so don't share the folder.</p>
+    <p><b>No API key?</b> Use free mode: no AI and no cost. Genres come from library subject keywords
+      and the bot uses simple rules, so picks are plainer. You can add a key later.</p>
+    <form id="freeform"><button>Use free mode</button></form>
   </div>
   <div id="bookstep" style="display:none">
     <h2>Your catalog is empty</h2>
@@ -61,7 +65,7 @@
   <section>
     <h2>Top 10 by genre</h2>
     <select id="genre"></select>
-    <ol id="top" style="margin-top:12px"></ol>
+    <ol id="toplist" style="margin-top:12px"></ol>
     <h2 style="margin-top:20px">Add a missing book</h2>
     <form id="add"><input id="t" placeholder="Title"><input id="a" placeholder="Author"><input id="i" placeholder="ISBN (optional)"><button>Add</button></form>
     <p class="note" id="addmsg"></p>
@@ -90,7 +94,7 @@ chat.onsubmit = async e => {
 
 async function loadTop() {
   const books = await api("/api/top/" + encodeURIComponent(genre.value));
-  top.innerHTML = "";
+  toplist.innerHTML = "";
   for (const b of books) {
     const li = document.createElement("li");
     li.innerHTML = `<b></b> <span></span><small></small><span class="stars"></span>`;
@@ -104,19 +108,20 @@ async function loadTop() {
         stars.textContent = "★".repeat(n) + " saved"; } catch (err) { alert(err.message); } };
       stars.appendChild(s);
     }
-    top.appendChild(li);
+    toplist.appendChild(li);
   }
-  if (!books.length) top.innerHTML = "<li>No list yet.</li>";
+  if (!books.length) toplist.innerHTML = "<li>No list yet.</li>";
 }
 async function setup() {
   const r = await fetch("/api/setup");
   if (r.status === 404) return true;  // not the desktop app
   const st = await r.json();
-  if (st.has_api_key && st.books > 0) return true;
-  app.style.display = "none"; document.getElementById("setup").style.display = "block";
+  modenote.style.display = st.mode === "free" && st.configured ? "inline" : "none";
   datadir1.textContent = st.data_dir + (st.data_dir.includes("\\") ? "\\" : "/");
-  keystep.style.display = st.has_api_key ? "none" : "block";
-  bookstep.style.display = st.has_api_key ? "block" : "none";
+  if (st.configured && st.books > 0) return true;
+  app.style.display = "none"; document.getElementById("setup").style.display = "block";
+  keystep.style.display = st.configured ? "none" : "block";
+  bookstep.style.display = st.configured ? "block" : "none";
   return false;
 }
 keyform.onsubmit = async e => {
@@ -124,8 +129,16 @@ keyform.onsubmit = async e => {
   try { await api("/api/setup/key", { api_key: key.value.trim() }); key.value = ""; if (await setup()) location.reload(); }
   catch (err) { alert(err.message); }
 };
+freeform.onsubmit = async e => {
+  e.preventDefault();
+  try { await api("/api/setup/free", {}); if (await setup()) location.reload(); } catch (err) { alert(err.message); }
+};
+addkey.onclick = e => {
+  e.preventDefault(); app.style.display = "none"; document.getElementById("setup").style.display = "block";
+  keystep.style.display = "block"; bookstep.style.display = "none"; freeform.style.display = "none";
+};
 sampleform.onsubmit = async e => {
-  e.preventDefault(); setupmsg.textContent = "Loading and sorting books with Claude… (about a minute)";
+  e.preventDefault(); setupmsg.textContent = "Loading and sorting books… (up to a minute)";
   sampleform.querySelector("button").disabled = true;
   try { await api("/api/setup/sample", {}); location.reload(); }
   catch (err) { setupmsg.textContent = "Sorry: " + err.message; sampleform.querySelector("button").disabled = false; }

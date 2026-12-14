@@ -21,6 +21,19 @@ class CredentialsMissing(RuntimeError):
         super().__init__("No Anthropic credentials: run `ant auth login` or set ANTHROPIC_API_KEY.")
 
 
+def available() -> bool:
+    """Whether Claude can be used. False means the app runs in free (rules-only) mode."""
+    import os
+    from pathlib import Path
+    if config.FREE_MODE == "1":
+        return False
+    if config.FREE_MODE == "0" or _client is not None:
+        return True
+    if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
+        return True
+    return (Path.home() / ".config" / "anthropic").is_dir()  # an `ant auth login` profile
+
+
 def get_client() -> anthropic.Anthropic:
     # Credentials come from ANTHROPIC_API_KEY or an `ant auth login` profile.
     global _client

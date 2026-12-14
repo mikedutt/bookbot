@@ -81,6 +81,9 @@ def check_genre(conn, genre: str) -> list[dict]:
 
 def check_all(conn, rounds: int = 2) -> dict[str, list[dict]]:
     """Check every list, re-rank, and repeat (new entrants get checked too)."""
+    if not llm.available():
+        from . import free
+        return free.check_lists(conn)
     report: dict[str, list[dict]] = {}
     for _ in range(rounds):
         changed = False

@@ -42,7 +42,8 @@ def test_localhost_guard(desk):
 
 def test_first_run_setup(desk, fake, tmp_path, monkeypatch):
     st = desk.get("/api/setup").json()
-    assert st == {"has_api_key": False, "books": 0, "genres_with_lists": 0, "data_dir": str(tmp_path / "BookbotData")}
+    assert st["has_api_key"] is False and st["configured"] is False and st["books"] == 0
+    assert st["data_dir"] == str(tmp_path / "BookbotData")
     assert desk.post("/api/setup/key", json={"api_key": "not-a-real-key-at-all-xx"}).status_code == 400
     r = desk.post("/api/setup/key", json={"api_key": "sk-ant-" + "x" * 30},
                   headers={"Origin": f"http://127.0.0.1:{PORT}"})
