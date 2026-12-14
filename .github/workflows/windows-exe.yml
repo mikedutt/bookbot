@@ -1,0 +1,39 @@
+name: Build Windows exe
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write   # only used to attach the exe to a release when a v* tag is pushed
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -r requirements.txt pyinstaller
+      - name: Test
+        run: python -m pytest -q
+      - name: Build
+        run: pyinstaller --noconfirm --clean packaging/bookbot.spec
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          .\dist\Bookbot.exe stats
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Remove-Item -Recurse -Force .\dist\BookbotData
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bookbot-windows
+          path: dist/Bookbot.exe
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Bookbot.exe

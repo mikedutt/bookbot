@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shelf: what to read next</title>
+<style>
+  :root { --bg:#faf7f2; --ink:#2b2622; --muted:#6f665d; --accent:#8a4b2a; --card:#fff; --line:#e6ded3; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:16px 24px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:12px; }
+  header h1 { margin:0; font-size:22px; color:var(--accent); }
+  header span { color:var(--muted); }
+  main { display:grid; grid-template-columns: 1.2fr 1fr; gap:24px; padding:24px; max-width:1200px; margin:auto; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  h2 { margin:0 0 12px; font-size:17px; }
+  #log { height:52vh; overflow-y:auto; display:flex; flex-direction:column; gap:10px; padding-bottom:8px; }
+  .msg { padding:10px 14px; border-radius:12px; max-width:85%; white-space:pre-wrap; }
+  .me { align-self:flex-end; background:var(--accent); color:#fff; }
+  .bot { align-self:flex-start; background:#f1ebe3; }
+  form { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  input, select, textarea { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; flex:1; min-width:0; }
+  button { font:inherit; padding:8px 14px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; }
+  ol { padding-left:22px; margin:0; }
+  li { margin-bottom:10px; }
+  li small { color:var(--muted); display:block; }
+  .stars button { background:none; color:var(--accent); padding:0 2px; font-size:18px; }
+  .note { color:var(--muted); font-size:14px; }
+  #setup { max-width:640px; margin:24px auto; display:none; }
+  #setup code { background:#f1ebe3; padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<header><h1>Shelf</h1><span>Tell me what you feel like reading next.</span></header>
+<section id="setup">
+  <div id="keystep">
+    <h2>Welcome! One-time setup</h2>
+    <p>Bookbot uses Claude to sort books and recommend them. Paste an Anthropic API key
+      (create one at console.anthropic.com → API Keys).</p>
+    <form id="keyform"><input id="key" type="password" placeholder="sk-ant-..." autocomplete="off"><button>Save key</button></form>
+    <p class="note">The key is saved on this computer in <code id="datadir1"></code>settings.json.
+      Anyone who can open that folder can use the key, so don't share the folder.</p>
+  </div>
+  <div id="bookstep" style="display:none">
+    <h2>Your catalog is empty</h2>
+    <p>Try the app with 13 sample books now (their rating numbers are invented), or build the full catalog
+      from Open Library's data with the commands in the README, run in a terminal from this folder:
+      <code>Bookbot.exe ingest ...</code>, then <code>classify</code>, <code>collect</code>, <code>rank</code>.</p>
+    <form id="sampleform"><button>Load sample books</button></form>
+    <p class="note" id="setupmsg"></p>
+  </div>
+</section>
+<main id="app">
+  <section>
+    <h2>Chat</h2>
+    <div id="log"><div class="msg bot">Hi! What kind of book are you in the mood for? A genre, a mood, or a book you loved all work.</div></div>
+    <form id="chat"><input id="text" placeholder="e.g. a gripping sci-fi that isn't too long" autocomplete="off"><button>Send</button></form>
+  </section>
+  <section>
+    <h2>Top 10 by genre</h2>
+    <select id="genre"></select>
+    <ol id="top" style="margin-top:12px"></ol>
+    <h2 style="margin-top:20px">Add a missing book</h2>
+    <form id="add"><input id="t" placeholder="Title"><input id="a" placeholder="Author"><input id="i" placeholder="ISBN (optional)"><button>Add</button></form>
+    <p class="note" id="addmsg"></p>
+  </section>
+</main>
+<script>
+const uid = localStorage.uid || (localStorage.uid = "u" + crypto.randomUUID().replaceAll("-", "").slice(0, 16));
+let sessionId = null;
+const api = async (path, body) => {
+  const r = await fetch(path, { method: body ? "POST" : "GET",
+    headers: { "Content-Type": "application/json", "X-User-Id": uid }, body: body && JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.detail || r.statusText);
+  return data;
+};
+const add = (cls, text) => { const d = document.createElement("div"); d.className = "msg " + cls; d.textContent = text;
+  log.appendChild(d); log.scrollTop = log.scrollHeight; return d; };
+
+chat.onsubmit = async e => {
+  e.preventDefault(); const msg = text.value.trim(); if (!msg) return;
+  text.value = ""; add("me", msg); const wait = add("bot", "…"); chat.querySelector("button").disabled = true;
+  try { const r = await api("/api/chat", { message: msg, session_id: sessionId }); sessionId = r.session_id; wait.textContent = r.reply; }
+  catch (err) { wait.textContent = "Sorry: " + err.message; }
+  chat.querySelector("button").disabled = false;
+};
+
+async function loadTop() {
+  const books = await api("/api/top/" + encodeURIComponent(genre.value));
+  top.innerHTML = "";
+  for (const b of books) {
+    const li = document.createElement("li");
+    li.innerHTML = `<b></b> <span></span><small></small><span class="stars"></span>`;
+    li.querySelector("b").textContent = b.title;
+    li.querySelector("span").textContent = "by " + b.author;
+    li.querySelector("small").textContent = `score ${b.score} · ${b.ratings} ratings`;
+    const stars = li.querySelector(".stars");
+    for (let n = 1; n <= 5; n++) {
+      const s = document.createElement("button"); s.textContent = "☆"; s.title = `Read it: ${n} star${n > 1 ? "s" : ""}`;
+      s.onclick = async () => { try { await api(`/api/books/${b.book_id}/reading`, { status: "read", rating: n });
+        stars.textContent = "★".repeat(n) + " saved"; } catch (err) { alert(err.message); } };
+      stars.appendChild(s);
+    }
+    top.appendChild(li);
+  }
+  if (!books.length) top.innerHTML = "<li>No list yet.</li>";
+}
+async function setup() {
+  const r = await fetch("/api/setup");
+  if (r.status === 404) return true;  // not the desktop app
+  const st = await r.json();
+  if (st.has_api_key && st.books > 0) return true;
+  app.style.display = "none"; document.getElementById("setup").style.display = "block";
+  datadir1.textContent = st.data_dir + (st.data_dir.includes("\\") ? "\\" : "/");
+  keystep.style.display = st.has_api_key ? "none" : "block";
+  bookstep.style.display = st.has_api_key ? "block" : "none";
+  return false;
+}
+keyform.onsubmit = async e => {
+  e.preventDefault();
+  try { await api("/api/setup/key", { api_key: key.value.trim() }); key.value = ""; if (await setup()) location.reload(); }
+  catch (err) { alert(err.message); }
+};
+sampleform.onsubmit = async e => {
+  e.preventDefault(); setupmsg.textContent = "Loading and sorting books with Claude… (about a minute)";
+  sampleform.querySelector("button").disabled = true;
+  try { await api("/api/setup/sample", {}); location.reload(); }
+  catch (err) { setupmsg.textContent = "Sorry: " + err.message; sampleform.querySelector("button").disabled = false; }
+};
+(async () => {
+  if (!(await setup())) return;
+  const gs = await api("/api/genres");
+  genre.innerHTML = gs.map(g => `<option>${g.replace(/</g, "&lt;")}</option>`).join("");
+  genre.onchange = loadTop; if (gs.length) loadTop();
+})();
+
+document.getElementById("add").onsubmit = async e => {
+  e.preventDefault(); addmsg.textContent = "Checking…";
+  try { const r = await api("/api/books", { title: t.value, author: a.value, isbn: i.value || null }); addmsg.textContent = r.message; }
+  catch (err) { addmsg.textContent = err.message; }
+};
+</script>
+</body>
+</html>

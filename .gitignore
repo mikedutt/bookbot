@@ -1,0 +1,8 @@
+__pycache__/
+*.db*
+sample_data/*.gz
+.pytest_cache/
+build/
+dist/
+.venv/
+BookbotData/
